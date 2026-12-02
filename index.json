@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "title": {
+    "en": "PAINCLOWN's DSH Plugins",
+    "zh": "PAINCLOWN 的 DSH 插件"
+  },
+  "description": {
+    "en": "DeepSeek Harness plugins by PAINCLOWN",
+    "zh": "PAINCLOWN 的 DeepSeek Harness 插件"
+  },
+  "metadata": {
+    "categories": {},
+    "labels": {},
+    "sortKeys": {}
+  },
+  "plugins": [
+    {
+      "name": "@painclown/dsh-proxy-bridge",
+      "title": {
+        "en": "DSH proxy bridge",
+        "zh": "DSH 代理桥"
+      },
+      "description": {
+        "en": "Reverse-proxy bridge that forwards the DSH web GUI through a TLS-terminating proxy (nginx), fixing the WebSocket Origin/Host mismatch that breaks connections through nginx → gateway → DSH chains.",
+        "zh": "反向代理桥：让 DSH Web GUI 经过 TLS 终结代理（nginx）转发，修复 nginx → gateway → DSH 链路中 WebSocket Origin/Host 不匹配导致的连接中断。"
+      },
+      "icon": "https://raw.githubusercontent.com/PAINCLOWN/dsh-proxy-bridge/master/icon.svg",
+      "author": "PAINCLOWN",
+      "homepage": "https://github.com/PAINCLOWN/dsh-proxy-bridge",
+      "repository": {
+        "url": "https://github.com/PAINCLOWN/dsh-proxy-bridge"
+      },
+      "metadata": {
+        "keywords": [
+          "dsh",
+          "deepseek-harness",
+          "plugin",
+          "reverse-proxy",
+          "websocket",
+          "nginx",
+          "bridge"
+        ],
+        "labels": [],
+        "sortKeys": {}
+      },
+      "versions": [
+        {
+          "version": "2.0.1",
+          "publishTimestamp": 1796192647,
+          "source": {
+            "type": "npm"
+          }
+        }
+      ]
+    }
+  ]
+}
