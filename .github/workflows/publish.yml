@@ -1,4 +1,4 @@
-name: Publish to npm
+name: Release
 
 on:
   push:
@@ -6,19 +6,20 @@ on:
 
 permissions:
   contents: write
-  # Required for npm Trusted Publishing (OIDC): pnpm exchanges the
-  # GitHub Actions OIDC token with npm instead of a long-lived NPM_TOKEN
-  id-token: write
 
 concurrency:
-  group: publish
+  group: release
   cancel-in-progress: false
 
 jobs:
-  publish:
+  release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Full history so we can commit lib/ + index.json and push to the
+          # default branch, then move the tag onto the built commit.
+          fetch-depth: 0
 
       - uses: pnpm/action-setup@v4
         # pnpm version is read from the packageManager field (pnpm@11.20.0)
@@ -26,7 +27,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          registry-url: https://registry.npmjs.org
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -37,13 +37,24 @@ jobs:
       - name: Test
         run: pnpm test
 
-      - name: Publish to npm
-        # --no-git-checks: CI checks out the tag in detached HEAD, which fails
-        # pnpm's default branch check (publish-branch defaults to master|main)
-        # No NPM_TOKEN: uses npm Trusted Publishing (OIDC) via id-token: write
-        run: pnpm publish --access public --no-git-checks
-
-      - name: Update market index
-        run: node scripts/update-market-index.mjs
+      - name: Commit build + point index at it + move tag
+        # Commits lib/ (built files), updates index.json's git source to the
+        # built commit, pushes to the default branch, and force-moves the tag
+        # onto that commit so the Release points at code that has lib/.
+        run: node scripts/release.mjs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+
+      - name: Create GitHub Release
+        uses: actions/create-release@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ${{ github.ref_name }}
+          release_name: ${{ github.ref_name }}
+          draft: false
+          prerelease: false
+          generate_release_notes: true
