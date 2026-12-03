@@ -6,6 +6,9 @@ on:
 
 permissions:
   contents: write
+  # Required for npm Trusted Publishing (OIDC): pnpm exchanges the
+  # GitHub Actions OIDC token with npm instead of a long-lived NPM_TOKEN
+  id-token: write
 
 concurrency:
   group: publish
@@ -37,9 +40,8 @@ jobs:
       - name: Publish to npm
         # --no-git-checks: CI checks out the tag in detached HEAD, which fails
         # pnpm's default branch check (publish-branch defaults to master|main)
+        # No NPM_TOKEN: uses npm Trusted Publishing (OIDC) via id-token: write
         run: pnpm publish --access public --no-git-checks
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Update market index
         run: node scripts/update-market-index.mjs
