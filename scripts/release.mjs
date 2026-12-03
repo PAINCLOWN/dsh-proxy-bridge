@@ -19,9 +19,11 @@ import { readFile, writeFile } from 'node:fs/promises'
 const git = (args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
 
 const token = process.env.GITHUB_TOKEN
-const repo = process.env.GITHUB_REPOSITORY // owner/name
+const repo = process.env.GITHUB_REPOSITORY ?? 'PAINCLOWN/dsh-proxy-bridge'
 const branch = process.env.GITHUB_DEFAULT_BRANCH ?? 'master'
-const tag = process.env.GITHUB_REF_NAME // e.g. v2.0.1
+// Tag (e.g. v2.0.1); locally fall back to the package.json version.
+const pkg = JSON.parse(await readFile('package.json', 'utf8'))
+const tag = process.env.GITHUB_REF_NAME ?? `v${pkg.version}`
 
 const remote = token
   ? `https://x-access-token:${token}@github.com/${repo}.git`

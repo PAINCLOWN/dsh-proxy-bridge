@@ -5,6 +5,32 @@
  */
 
 import type { IncomingMessage, ServerResponse, OutgoingHttpHeaders } from 'node:http'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+/**
+ * Plugin version, read from package.json at module load. Used for the login
+ * page badge so it always reflects the installed version (no hardcoding).
+ * Resolves one level up from this file (src/ or lib/ → package root).
+ */
+const PLUGIN_VERSION = (() => {
+  try {
+    const here = dirname(fileURLToPath(import.meta.url))
+    const pkg = JSON.parse(readFileSync(join(here, '..', 'package.json'), 'utf8'))
+    return typeof pkg.version === 'string' ? pkg.version : '0.0.0'
+  } catch {
+    return '0.0.0'
+  }
+})()
+
+/** Security headers for the login page (a security gate). */
+const LOGIN_SECURITY_HEADERS: OutgoingHttpHeaders = {
+  'x-frame-options': 'DENY',
+  'x-content-type-options': 'nosniff',
+  'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'none'; img-src data:",
+  'referrer-policy': 'no-referrer',
+}
 
 /** The bridge's login path. */
 export const LOGIN_PATH = '/__bridge_login'
@@ -245,7 +271,7 @@ input[type="password"]:focus {
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M32 10 L51 21 L51 43 L32 54 L13 43 L13 21 Z"/><path d="M32 22 L22 40 M32 22 L42 40 M22 40 L42 40"/><circle cx="32" cy="22" r="4" fill="currentColor" stroke="none"/><circle cx="22" cy="40" r="4" fill="currentColor" stroke="none"/><circle cx="42" cy="40" r="4" fill="currentColor" stroke="none"/></svg>
     </div>
     <div>
-      <h1>DSH Bridge <span class="version-badge">v2.0</span></h1>
+      <h1>DSH Bridge <span class="version-badge">v${PLUGIN_VERSION}</span></h1>
       <p class="subtitle">代理桥接服务 · 输入密码后访问</p>
     </div>
   </div>
@@ -268,6 +294,7 @@ export function serveLoginGet(res: ServerResponse, extraHeaders: OutgoingHttpHea
   res.writeHead(200, {
     'content-type': 'text/html; charset=utf-8',
     'cache-control': 'no-store',
+    ...LOGIN_SECURITY_HEADERS,
     ...extraHeaders,
   })
   res.end(renderLoginPage())
@@ -278,6 +305,7 @@ export function serveLoginError(res: ServerResponse, error: string, extraHeaders
   res.writeHead(200, {
     'content-type': 'text/html; charset=utf-8',
     'cache-control': 'no-store',
+    ...LOGIN_SECURITY_HEADERS,
     ...extraHeaders,
   })
   res.end(renderLoginPage(error))
@@ -288,6 +316,7 @@ export function serveRateLimited(res: ServerResponse, extraHeaders: OutgoingHttp
   res.writeHead(429, {
     'content-type': 'text/plain; charset=utf-8',
     'cache-control': 'no-store',
+    ...LOGIN_SECURITY_HEADERS,
     ...extraHeaders,
   })
   res.end('Too many login attempts. Please try again later.')

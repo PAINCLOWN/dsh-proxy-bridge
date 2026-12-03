@@ -3,3 +3,4 @@ node_modules/
 dist/
 *.png
 .memsearch/
+.pnpm-store/

@@ -471,7 +471,7 @@ export function BridgeCard(props: { ctx?: { remote?: { bridge?: BridgeRemote } }
                   letterSpacing: '0.03em',
                 }}
               >
-                v2.0
+                v{view?.version ?? '…'}
               </span>
               {statusBadge}
             </div>

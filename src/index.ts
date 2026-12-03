@@ -51,6 +51,24 @@ import {
   type BridgeState,
 } from './state.ts'
 import { loadOrCreateSelfSigned } from './tls.ts'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+/**
+ * Plugin version, read from package.json at module load. Used for the config
+ * card badge so it always reflects the installed version (no hardcoding).
+ * Resolves one level up from this file (src/ or lib/ → package root).
+ */
+const PLUGIN_VERSION = (() => {
+  try {
+    const here = dirname(fileURLToPath(import.meta.url))
+    const pkg = JSON.parse(readFileSync(join(here, '..', 'package.json'), 'utf8'))
+    return typeof pkg.version === 'string' ? pkg.version : '0.0.0'
+  } catch {
+    return '0.0.0'
+  }
+})()
 
 /** Plugin identifier for the DSH bundle. */
 export const name = 'dsh-proxy-bridge'
@@ -279,6 +297,7 @@ export class BridgeRemoteService extends TypertRemoteService {
   getConfig(): BridgeConfigView {
     const c = this.controller.config
     return {
+      version: PLUGIN_VERSION,
       enabled: c.enabled,
       port: c.port,
       dshPort: c.dshPort,

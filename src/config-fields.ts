@@ -116,6 +116,8 @@ export const OPTIONAL_CONFIG_KEYS = [
  * pulling in host-only code (http/net/crypto).
  */
 export interface BridgeConfigView {
+  /** Plugin version (from package.json), shown in the config card badge. */
+  version: string
   enabled: boolean
   port: number
   dshPort: number
