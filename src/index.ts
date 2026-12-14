@@ -90,7 +90,7 @@ proxyBridgePlugin.inject = inject
  * this, cordis.patch.yml's `config: { enabled: true, port: 3083, ... }` is
  * silently discarded and the plugin always boots with hardcoded defaults.
  */
-export const Config = BridgeConfig
+export const Config: typeof BridgeConfig = BridgeConfig
 proxyBridgePlugin.Config = Config
 
 /** The bridge controller: owns the proxy lifecycle and config. */

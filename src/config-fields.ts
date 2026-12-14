@@ -39,7 +39,7 @@ export const DEFAULT_TLS_DAYS = 365
  * Object". These are ordinary static plugin config fields, so plain
  * `.default(...)` is correct here.
  */
-export const BridgeConfig = z.object({
+export const BridgeConfig: Schemastery.Schemastery = z.object({
   /** Whether the bridge listener is active. */
   enabled: z.boolean().default(false),
   /** Port to bind on (0.0.0.0). */
