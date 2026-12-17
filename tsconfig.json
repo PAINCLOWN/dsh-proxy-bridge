@@ -15,6 +15,13 @@
     "jsx": "react-jsx",
     "types": ["node"],
     "allowImportingTsExtensions": true,
+    // Pin schemastery to the installed 3.18.4 copy: dsh-tools/dsh-settings
+    // drag a second copy (3.20.0) into the program through transitive d.ts
+    // imports, and the duplicated global Schemastery namespace makes the
+    // inferred type of exported schema consts unnameable (TS2742).
+    "paths": {
+      "@deepseek-ai/schemastery": ["./node_modules/@deepseek-ai/schemastery"]
+    },
     "noEmit": true
   },
   "include": ["src/**/*.ts", "src/**/*.tsx"],

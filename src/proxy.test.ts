@@ -8,6 +8,8 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   buildUpstreamHeaders,
+  generateDshCookie,
+  CircuitBreaker,
 } from './proxy.ts'
 import {
   signCookie,
@@ -167,5 +169,57 @@ describe('buildUpstreamHeaders', () => {
     )
     assert.equal(headers['content-type'], 'application/json')
     assert.equal(headers.accept, 'text/html')
+  })
+})
+
+// --- DSH auth cookie caching ---
+
+describe('generateDshCookie', () => {
+  it('reuses one cookie per (port, secret) pair', () => {
+    const a = generateDshCookie(3080, 'cache-test-secret-a')
+    const b = generateDshCookie(3080, 'cache-test-secret-a')
+    assert.equal(a, b)
+  })
+
+  it('mints distinct cookies for distinct ports or secrets', () => {
+    const base = generateDshCookie(3080, 'cache-test-secret-b')
+    assert.notEqual(base, generateDshCookie(3081, 'cache-test-secret-b'))
+    assert.notEqual(base, generateDshCookie(3080, 'cache-test-secret-c'))
+  })
+})
+
+// --- Circuit breaker ---
+
+describe('circuit breaker', () => {
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+  it('opens after the failure threshold and rejects while open', () => {
+    const breaker = new CircuitBreaker(2, 60_000)
+    assert.equal(breaker.allow(), true)
+    breaker.recordFailure()
+    breaker.recordFailure()
+    assert.equal(breaker.isOpen, true)
+    assert.equal(breaker.allow(), false)
+  })
+
+  it('half-opens after the cooldown and allows a single probe', async () => {
+    const breaker = new CircuitBreaker(2, 30)
+    breaker.recordFailure()
+    breaker.recordFailure()
+    await sleep(40)
+    assert.equal(breaker.allow(), true) // the probe
+    assert.equal(breaker.allow(), false) // concurrent request short-circuits
+    breaker.recordSuccess()
+    assert.equal(breaker.allow(), true) // closed again
+  })
+
+  it('reopens on a failed probe', async () => {
+    const breaker = new CircuitBreaker(1, 30)
+    breaker.recordFailure()
+    await sleep(40)
+    assert.equal(breaker.allow(), true) // probe
+    breaker.recordFailure()
+    assert.equal(breaker.isOpen, true)
+    assert.equal(breaker.allow(), false)
   })
 })

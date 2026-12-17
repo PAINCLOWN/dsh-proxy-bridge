@@ -47,8 +47,13 @@ const indexPath = 'index.json'
 const index = JSON.parse(await readFile(indexPath, 'utf8'))
 const version = tag.replace(/^v/, '')
 for (const plugin of index.plugins) {
-  const entry =
-    plugin.versions.find((v) => v.version === version) ?? plugin.versions[0]
+  let entry = plugin.versions.find((v) => v.version === version)
+  if (!entry) {
+    // New version: prepend a fresh entry instead of overwriting the newest
+    // existing one (which would keep the old version string on new code).
+    entry = { version, publishTimestamp: 0, source: { type: 'git', url: '', commit: '' } }
+    plugin.versions.unshift(entry)
+  }
   entry.source = {
     type: 'git',
     url: `https://github.com/${repo}.git`,

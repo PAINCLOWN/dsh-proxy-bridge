@@ -61,7 +61,14 @@ function cookieValue(header, name) {
 function dshCookieName(authority) {
   return 'dsh-auth-' + base64url(crypto.createHash('sha256').update(authority).digest())
 }
+let _dshCookieCache = null
 function generateDshCookie() {
+  if (_dshCookieCache && Date.now() - _dshCookieCache.t < 86400_000) return _dshCookieCache.v
+  const v = mintDshCookie()
+  _dshCookieCache = { t: Date.now(), v }
+  return v
+}
+function mintDshCookie() {
   const authority = `${DSH_HOST}:${DSH_PORT}`
   const secret = base64urlDecode(DSH_SECRET)
   const payload = {
@@ -433,13 +440,38 @@ function handleUpgrade(req, socket, head) {
     .join('\r\n')
   const requestLine = `${req.method || 'GET'} ${upstreamPath} HTTP/1.1\r\n${rawHeaders}\r\n\r\n`
 
+  // Handshake timeout: fail fast with 504 instead of pinning both sockets
+  // open if upstream accepts TCP but never answers the upgrade request.
+  let handshakeSettled = false
+  const handshakeTimer = setTimeout(() => {
+    if (handshakeSettled) return
+    handshakeSettled = true
+    upstream.destroy()
+    if (!socket.destroyed) {
+      socket.write('HTTP/1.1 504 Gateway Timeout\r\nConnection: close\r\n\r\n')
+      socket.end()
+    }
+  }, 15_000)
+
   const upstream = net.connect({ host: DSH_HOST, port: DSH_PORT }, () => {
     upstream.write(requestLine)
     if (head && head.length) upstream.write(head)
+  })
+
+  // Start the byte pump only once upstream actually answers the handshake.
+  upstream.once('data', () => {
+    if (handshakeSettled) return
+    handshakeSettled = true
+    clearTimeout(handshakeTimer)
     upstream.pipe(socket)
     socket.pipe(upstream)
   })
+
+  socket.on('close', () => upstream.destroy())
   upstream.on('error', (e) => {
+    if (handshakeSettled) return
+    handshakeSettled = true
+    clearTimeout(handshakeTimer)
     socket.write('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n')
     socket.end()
   })

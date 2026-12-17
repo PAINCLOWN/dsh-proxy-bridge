@@ -39,7 +39,12 @@ export const DEFAULT_TLS_DAYS = 365
  * Object". These are ordinary static plugin config fields, so plain
  * `.default(...)` is correct here.
  */
-export const BridgeConfig: Schemastery.Schemastery = z.object({
+// No explicit type annotation: `Schemastery.Schemastery` is not a member of
+// the global Schemastery namespace (the callable schema interface lives at
+// module scope in @deepseek-ai/schemastery), so infer from z.object(...) —
+// this also keeps `Schemastery.TypeT<typeof BridgeConfig>` resolving to the
+// real object shape instead of collapsing pathRewrites to `any`.
+export const BridgeConfig = z.object({
   /** Whether the bridge listener is active. */
   enabled: z.boolean().default(false),
   /** Port to bind on (0.0.0.0). */

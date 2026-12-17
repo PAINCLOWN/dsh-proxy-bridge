@@ -327,6 +327,7 @@ export function BridgeCard(props: { ctx?: { remote?: { bridge?: BridgeRemote } }
   const [status, setStatus] = useState<string>('')
   const [bridgeStatus, setBridgeStatus] = useState<BridgeStatus | null>(null)
   const [busy, setBusy] = useState(false)
+  const [version, setVersion] = useState<string | undefined>(undefined)
 
   const t = T[lang]
 
@@ -358,6 +359,7 @@ export function BridgeCard(props: { ctx?: { remote?: { bridge?: BridgeRemote } }
           setLanCidrs(cfg.lanCidrs.join(', '))
           setLanPasswordless(cfg.lanPasswordless)
           setWsPaths(cfg.wsPaths.join(', '))
+          setVersion(cfg.version)
           // password / dshSecret are redacted on the host — leave the input
           // fields as the user typed them (empty until they type a value).
         }
@@ -471,7 +473,7 @@ export function BridgeCard(props: { ctx?: { remote?: { bridge?: BridgeRemote } }
                   letterSpacing: '0.03em',
                 }}
               >
-                v{view?.version ?? '…'}
+                v{version ?? '…'}
               </span>
               {statusBadge}
             </div>

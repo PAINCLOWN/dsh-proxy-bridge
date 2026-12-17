@@ -153,8 +153,17 @@ function base64urlDecode(str: string): Buffer {
 }
 
 /** DSH cookie name: `dsh-auth-` + base64url(sha256(authority)). */
+// sha256 per request adds up on hot paths (every request checks whether the
+// client already carries a DSH cookie), so cache the name per authority.
+const dshCookieNameCache = new Map<string, string>()
+
 function dshCookieName(authority: string): string {
-  return 'dsh-auth-' + base64url(crypto.createHash('sha256').update(authority).digest())
+  let name = dshCookieNameCache.get(authority)
+  if (name === undefined) {
+    name = 'dsh-auth-' + base64url(crypto.createHash('sha256').update(authority).digest())
+    dshCookieNameCache.set(authority, name)
+  }
+  return name
 }
 
 /** Encode a DSH browser-session cookie: `v1.<base64url(JSON)>.<base64url(HMAC)>`. */
@@ -166,7 +175,19 @@ function dshEncodeCookie(payload: Record<string, unknown>, secretB64: string): s
 }
 
 /** Generate a DSH auth cookie for the given authority and secret. */
+const dshCookieCache = new Map<string, { t: number; v: string }>()
 export function generateDshCookie(dshPort: number, secretB64: string): string {
+  // Reuse one cookie per (port, secret) for 24h: DSH registers every distinct
+  // cookie as a new device in .credentials.yaml, so minting one per request floods it.
+  const key = `${dshPort}:${secretB64}`
+  const hit = dshCookieCache.get(key)
+  if (hit && Date.now() - hit.t < 86_400_000) return hit.v
+  const v = mintDshCookie(dshPort, secretB64)
+  dshCookieCache.set(key, { t: Date.now(), v })
+  return v
+}
+
+function mintDshCookie(dshPort: number, secretB64: string): string {
   const authority = `127.0.0.1:${dshPort}`
   const now = Date.now()
   const maxAge = 30 * 86400 * 1000
@@ -224,32 +245,47 @@ function cookieValue(headerValue: string, name: string): string | undefined {
  * consecutive failures the breaker opens for `cooldownMs`, short-circuiting
  * requests with 503 instead of attempting new TCP connections.
  */
-class CircuitBreaker {
+export class CircuitBreaker {
   private failures = 0
   private state: 'closed' | 'open' | 'half-open' = 'closed'
   private openedAt = 0
+  /** True while a half-open probe request is in flight. */
+  private probing = false
+  private probedAt = 0
   constructor(private readonly threshold: number, private readonly cooldownMs: number) {}
 
   /** Returns true if the request should be allowed through. */
   allow(): boolean {
+    const now = Date.now()
     if (this.state === 'closed') return true
     if (this.state === 'open') {
-      if (Date.now() - this.openedAt >= this.cooldownMs) {
+      if (now - this.openedAt >= this.cooldownMs) {
         this.state = 'half-open'
+        this.probing = true
+        this.probedAt = now
         return true
       }
       return false
     }
-    // half-open: allow one probe
-    return true
+    // half-open: allow a single probe; concurrent requests short-circuit
+    // until the probe resolves. If the probe never resolves (hung socket),
+    // re-probe once the cooldown has elapsed so the breaker cannot wedge.
+    if (!this.probing || now - this.probedAt >= this.cooldownMs) {
+      this.probing = true
+      this.probedAt = now
+      return true
+    }
+    return false
   }
 
   recordSuccess(): void {
     this.failures = 0
+    this.probing = false
     this.state = 'closed'
   }
 
   recordFailure(): void {
+    this.probing = false
     this.failures++
     if (this.state === 'half-open' || this.failures >= this.threshold) {
       this.state = 'open'
@@ -632,6 +668,23 @@ export class ProxyBridge {
 
       const upstream = net.connect({ host: '127.0.0.1', port: dshPort })
 
+      // Handshake timeout: if upstream never answers the upgrade request,
+      // fail fast instead of pinning both sockets open indefinitely.
+      let handshakeSettled = false
+      const handshakeTimer = setTimeout(() => {
+        if (handshakeSettled) return
+        handshakeSettled = true
+        upstream.destroy()
+        if (!socket.destroyed) {
+          socket.write('HTTP/1.1 504 Gateway Timeout\r\nConnection: close\r\n\r\n')
+          socket.end()
+        }
+      }, 15_000)
+
+      // Client hung up before the handshake completed: release the upstream
+      // socket instead of letting it linger.
+      socket.on('close', () => upstream.destroy())
+
       upstream.on('connect', () => {
         upstream.write(requestLine)
         if (head.length > 0) upstream.write(head)
@@ -648,6 +701,8 @@ export class ProxyBridge {
         const statusLine = headerBlock.split('\r\n')[0]
         const statusCode = parseInt(statusLine.split(' ')[1] ?? '0', 10)
         upstream.removeListener('data', onData)
+        handshakeSettled = true
+        clearTimeout(handshakeTimer)
 
         if (statusCode === 101) {
           // Forward the complete 101 response (headers + any body) to the client,
@@ -679,6 +734,9 @@ export class ProxyBridge {
       ;(upstream as net.Socket).on('close', cleanup)
 
       upstream.on('error', (err: Error) => {
+        if (handshakeSettled) return
+        handshakeSettled = true
+        clearTimeout(handshakeTimer)
         if (!socket.destroyed) {
           socket.write('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n')
           socket.end(`Bridge upstream error: ${err.message}\r\n`)
