@@ -45,6 +45,15 @@
       },
       "versions": [
         {
+          "version": "2.0.3",
+          "publishTimestamp": 1797473155,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/PAINCLOWN/dsh-proxy-bridge.git",
+            "commit": "638ada4a50851229179c6a9ae75728072166785d"
+          }
+        },
+        {
           "version": "2.0.2",
           "publishTimestamp": 1797238105,
           "source": {
